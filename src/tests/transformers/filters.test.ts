@@ -103,6 +103,144 @@ describe('filters', () => {
       const result = run('<div uppercase>hello <strong>world</strong></div>')
       expect(result).toBe('<div>HELLO <strong>WORLD</strong></div>')
     })
+
+    it('preserves nested links and URL casing', () => {
+      const result = run('<p uppercase>Read <a href="https://example.com/Docs?id=aBc">the docs</a></p>')
+      expect(result).toBe('<p>READ <a href="https://example.com/Docs?id=aBc">THE DOCS</a></p>')
+    })
+
+    it('preserves nested images and attributes', () => {
+      const result = run('<p uppercase>Hello <img src="Logo.png" alt="My Logo"> world</p>')
+      expect(result).toBe('<p>HELLO <img src="Logo.png" alt="My Logo"> WORLD</p>')
+    })
+
+    it('preserves mixed nested markup', () => {
+      const result = run('<div uppercase>Hello <strong>world</strong>!</div>')
+      expect(result).toBe('<div>HELLO <strong>WORLD</strong>!</div>')
+    })
+
+    it('preserves multiple nested elements and attributes', () => {
+      const result = run('<div lowercase data-id="KeepMe">HELLO <span class="BoldText">WORLD</span> AND <a href="https://Example.COM/Path">LINK</a></div>')
+      expect(result).toBe('<div data-id="KeepMe">hello <span class="BoldText">world</span> and <a href="https://Example.COM/Path">link</a></div>')
+    })
+
+    it('preserves empty nested elements', () => {
+      const result = run('<p uppercase>Hello <span></span><br> world</p>')
+      expect(result).toBe('<p>HELLO <span></span><br> WORLD</p>')
+    })
+
+    it('handles sibling elements with nested markup', () => {
+      const result = run('<p uppercase><a href="https://a.com/Foo">one</a></p><p lowercase><a href="https://b.com/BAR">TWO</a></p>')
+      expect(result).toBe('<p><a href="https://a.com/Foo">ONE</a></p><p><a href="https://b.com/BAR">two</a></p>')
+    })
+
+    it('applies custom whole-content filters once on elements with nested markup', () => {
+      const result = run('<p suffix="!">Hello <strong>world</strong></p>', {
+        suffix: (s, v) => s + v,
+      })
+      expect(result).toBe('<p>Hello <strong>world</strong>!</p>')
+    })
+
+    it('applies custom wrapper filters around nested markup without modifying attributes', () => {
+      const result = run('<p wrap>Hello <a href="https://example.com/Docs">world</a></p>', {
+        wrap: s => `<span class="badge">${s}</span>`,
+      })
+      expect(result).toBe('<p><span class="badge">Hello <a href="https://example.com/Docs">world</a></span></p>')
+    })
+
+    it('prevents custom text filters from modifying nested tags and attributes', () => {
+      const result = run('<p my-upper>Read <a href="https://example.com/Docs?id=aBc">the docs</a></p>', {
+        'my-upper': s => s.toUpperCase(),
+      })
+      expect(result).toBe('<p>READ <a href="https://example.com/Docs?id=aBc">THE DOCS</a></p>')
+    })
+
+    it('applies multiple custom filters in order on elements with nested markup', () => {
+      const result = run('<p prefix="Hi " suffix="!" my-upper>hello <a href="https://example.com/Docs">world</a></p>', {
+        prefix: (s, v) => v + s,
+        suffix: (s, v) => s + v,
+        'my-upper': s => s.toUpperCase(),
+      })
+      expect(result).toBe('<p>HI HELLO <a href="https://example.com/Docs">WORLD</a>!</p>')
+    })
+
+    it('applies multiple filters on the same element with nested markup', () => {
+      const result = run('<p append="!" uppercase>hello <a href="https://example.com/Docs">world</a></p>')
+      expect(result).toBe('<p>HELLO <a href="https://example.com/Docs">WORLD</a>!</p>')
+    })
+
+    it('applies filters to nested elements before parent elements with attributes intact', () => {
+      const result = run('<div uppercase><p append=" world"><a href="https://example.com/Docs">hello</a></p></div>')
+      expect(result).toBe('<div><p><a href="https://example.com/Docs">HELLO</a> WORLD</p></div>')
+    })
+
+    it('does not modify attribute values with replace filter', () => {
+      const result = run('<p replace="foo|bar">foo <a href="https://foo.com/foo">foo</a></p>')
+      expect(result).toBe('<p>bar <a href="https://foo.com/foo">bar</a></p>')
+    })
+
+    it('applies replace-first only once across nested markup', () => {
+      const result = run('<p replace-first="foo|bar">foo <strong>foo</strong></p>')
+      expect(result).toBe('<p>bar <strong>foo</strong></p>')
+    })
+
+    it('applies remove-first only once across nested markup', () => {
+      const result = run('<p remove-first="foo">foo <strong>foo</strong></p>')
+      expect(result).toBe('<p> <strong>foo</strong></p>')
+    })
+
+    it('applies prepend and append once on elements with nested markup', () => {
+      const result = run('<p prepend="Hi " append="!"><strong>world</strong></p>')
+      expect(result).toBe('<p>Hi <strong>world</strong>!</p>')
+    })
+
+    it('computes size from text content without markup', () => {
+      const result = run('<p size>hello <strong>world</strong></p>')
+      expect(result).toBe('<p>11</p>')
+    })
+
+    it('truncates text while preserving nested markup', () => {
+      const result = run('<p truncate="10">hello <strong>world</strong> foo</p>')
+      expect(result).toBe('<p>hello <strong>worl</strong>...</p>')
+    })
+
+    it('slices text while preserving nested markup', () => {
+      const result = run('<p slice="0,8">hello <strong>world</strong></p>')
+      expect(result).toBe('<p>hello <strong>wo</strong></p>')
+    })
+
+    it('preserves output and raw markers inside nested markup', () => {
+      const ptStart = '__MZPT_0123456789abcdef0123456789abcdef_1_S__'
+      const ptEnd = '__MZPT_0123456789abcdef0123456789abcdef_1_E__'
+      const raw = '__MZRAW_0123456789abcdef0123456789abcdef_0__'
+      const html = `<div uppercase>${ptStart}only-pt${ptEnd}<p>shared <a href="https://example.com/Docs">${raw}</a></p></div>`
+      expect(run(html)).toBe(`<div>${ptStart}ONLY-PT${ptEnd}<p>SHARED <a href="https://example.com/Docs">${raw}</a></p></div>`)
+    })
+
+    it('handles newline-to-br followed by uppercase with nested markup', () => {
+      const result = run('<p newline-to-br uppercase>hello\n<a href="https://example.com/Docs">world</a></p>')
+      expect(result).toBe('<p>HELLO<br><a href="https://example.com/Docs">WORLD</a></p>')
+    })
+
+    it('preserves attributes containing quoted > in custom filters', () => {
+      const result = run('<p my-upper><span data-value="first > second">Hello</span></p>', {
+        'my-upper': s => s.toUpperCase(),
+      })
+      expect(result).toBe('<p><span data-value="first > second">HELLO</span></p>')
+    })
+
+    it('does not match default replace across nested element boundaries', () => {
+      const result = run('<p replace="helloworld|success">hello<strong>world</strong></p>')
+      expect(result).toBe('<p>hello<strong>world</strong></p>')
+    })
+
+    it('falls back to text nodes when a custom filter reorders placeholders', () => {
+      const result = run('<p reverse>hello <!-- keep me --> <a href="https://example.com/Path">world</a></p>', {
+        reverse: s => s.split('').reverse().join(''),
+      })
+      expect(result).toBe('<p> olleh<!-- keep me --> <a href="https://example.com/Path">dlrow</a></p>')
+      expect(result).not.toMatch(/[\uE002\uE003\uE020-\uE02F]/)
+    })
   })
 
   describe('elements without filters', () => {
